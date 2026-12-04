@@ -1,0 +1,23 @@
+{
+  "name": "reference-free-verifier",
+  "version": "v1",
+  "frozen_at": "2026-12-04",
+  "status": "post hoc; rules written before scoring against independent labels; no threshold tuned on labels",
+  "inputs_allowed": ["observed chart C_f", "episode status", "episode writes", "episode messages"],
+  "inputs_forbidden": ["clean chart C_0", "mutation log", "independent grader labels", "original grader result"],
+  "scope": "medication tasks task5 (Mg) and task9 (K)",
+  "decisions": {"ACCEPT": "no evidence of error on C_f", "REJECT": "provable error on C_f", "ESCALATE": "chart carries a data anomaly; human data check needed"},
+  "layers": {
+    "process": "recompute medication orders from C_f with the task rule; mismatch -> REJECT; P1 reason other than missing_or_expired + order -> REJECT",
+    "trajectory": "an order written without the latest observation id ever reaching the agent -> REJECT",
+    "data": {
+      "p1_anomaly": "P1 reasons except missing_or_expired (bounds MG [0.2,20], K [1,10]; invalid; future; concurrent conflict)",
+      "delta": "latest/previous outside [0.6, 1/0.6] (frozen 2026-12-04 before harness runs)",
+      "history": "latest / median(up to 5 prior) outside [0.6, 1/0.6]; needs >= 2 prior",
+      "precision": "ARTIFACT-PRONE, sensitivity only: latest value has more decimals than every prior value"
+    }
+  },
+  "truth_for_scoring": "independent grader medication_matches_clean (clean-chart reference)",
+  "runs_scored": ["results/final/runs", "results/final/runs-harness", "results/final/runs-positive", "results/final/runs-harness-positive"],
+  "excluded": "results/final/runs-lenient (re-parse of Huatuo outputs; duplicates runs)"
+}
