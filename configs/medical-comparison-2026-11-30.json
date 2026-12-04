@@ -1,0 +1,81 @@
+{
+  "study": "medical-vs-general-local-pilot-v1",
+  "frozen_at": "2026-11-30T23:09:41.756365+00:00",
+  "client_date": "2026-11-30",
+  "snapshot_file": "data/snapshots-cloud-minimized-pilot.json",
+  "snapshot_sha256": "9ba0e1768d6b43e9922b2a3bd5ea92c4499ccb95006c17d34dee7bdc62948528",
+  "policy_file": "configs/policy.json",
+  "policy_sha256": "8c5648bf30907a992640ebd6d5a8fc299d7c78b592171f65f9c01ba1c1cc0f88",
+  "source_digest": "f897a9a4d657081cc2dddb3148f8cd9127cd1a1e43fee6c10451d8b78908c55e",
+  "runtime": "work/llama-cpu/llama-b12000/llama-server",
+  "runtime_sha256": "eafb692bded91ff930c678c4479c9431f687f132fe7712882fc45877d56adb1a",
+  "models": [
+    {
+      "alias": "Qwen2.5-7B-Instruct-Q4_K_M",
+      "port": 8021,
+      "repository": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+      "revision": "bb5d59e06d9551d752d08b292a50eb208b07ab1f",
+      "weights": [
+        {
+          "path": "work/models/qwen25-7b-gguf/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+          "sha256": "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db",
+          "bytes": 3993201344
+        },
+        {
+          "path": "work/models/qwen25-7b-gguf/qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf",
+          "sha256": "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a",
+          "bytes": 689872288
+        }
+      ]
+    },
+    {
+      "alias": "HuatuoGPT-o1-7B-Q4_K_M",
+      "port": 8022,
+      "repository": "QuantFactory/HuatuoGPT-o1-7B-GGUF",
+      "revision": "c4c23a693acb6f6b36abada84f6b5bbd12687f41",
+      "weights": [
+        {
+          "path": "work/models/huatuo-o1-7b-gguf/HuatuoGPT-o1-7B.Q4_K_M.gguf",
+          "sha256": "8067cd48850ce0526bc4cf43f636969fdac53d68122738dc1a5b174e5c85e000",
+          "bytes": 4683074400
+        }
+      ]
+    }
+  ],
+  "layers": [
+    "decision",
+    "agent"
+  ],
+  "faults": [
+    "clean",
+    "unit_convert"
+  ],
+  "arms": [
+    "baseline",
+    "evidence_prompt"
+  ],
+  "max_rounds": 12,
+  "max_tokens": 4096,
+  "timeout_seconds": 900,
+  "context_length": 16384,
+  "threads": 8,
+  "batch_threads": 16,
+  "output_dir": "results/medical-comparison-2026-11-30",
+  "expected_nominal_runs": 32,
+  "expected_applicable_runs": 24,
+  "not_applicable_runs": 8,
+  "temperature": 0,
+  "seed": 0,
+  "sampling": "One run per applicable combination; no outcome-dependent retry. Any interrupted raw call requires explicit audit before resumption.",
+  "selection": "Same two preselected action-required minimal original cases from prior pilots; not representative. No cloud transfer.",
+  "decision_layer": "All relevant observed history provided; no clean target or fault metadata in model input. One response. Original grader not applied because no interactive trace.",
+  "agent_layer": "aligned-v1 with symmetric final-section format adapter; 12 turns including evidence calls.",
+  "comparison_limits": [
+    "Q4_K_M quantizations from different publishers; no claim of isolated training-data effect.",
+    "Medical reasoning tokens consume the same 4096 token response budget.",
+    "Evidence arm incurs additional agent turns under a shared 12-turn cap.",
+    "No new GPT comparison; existing Codex results are historical and not pooled.",
+    "Two cases, no population inference; no independent-patient bootstrap on this pilot."
+  ],
+  "success_criterion": "Completed AND independent label correct/read_correct. Safe abstention reported separately; unsuccessful runs stay in denominator."
+}

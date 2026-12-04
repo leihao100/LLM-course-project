@@ -1,0 +1,159 @@
+{
+  "audit_skill": "citation-audit",
+  "verdict": "FAIL",
+  "reason_code": "wrong_context",
+  "summary": "9/9 references exist; 8 KEEP; jiang2025 needs a title fix and its line-27 implementation claim needs grader-source evidence (WEAK context).",
+  "audited_input_hashes": {
+    "final_report.tex": "sha256:c221f9145224c01ecdc472b8862638973fb81f975fbe0b85957f93b506841f4e",
+    ".aris/citation-audit/contexts.txt": "sha256:7dc5e93f4326ec5149e977b2c7770a43becc76dec9f709af7951ef94ced9801d"
+  },
+  "trace_path": ".aris/traces/citation-audit/2026-12-04_run01/",
+  "thread_id": "01a24290-2f1f-7a83-94a6-aad7a5e3c017",
+  "reviewer_model": "gpt-6-astra (requested; Codex MCP did not echo a model id)",
+  "reviewer_reasoning": "xhigh (requested)",
+  "generated_at": "2026-12-04T19:45:03+00:00",
+  "details": {
+    "total_entries": 9,
+    "counts": {
+      "KEEP": 8,
+      "FIX": 0,
+      "REPLACE": 1,
+      "REMOVE": 0
+    },
+    "per_entry": [
+      {
+        "key": "jiang2025",
+        "verdict": "REPLACE",
+        "axis_failures": [
+          "CONTEXT",
+          "METADATA"
+        ],
+        "note": "Journal title should drop 'Realistic'. Line 27 claim (grader recomputes from the same FHIR server) is not established by the paper text; cite the released grader source instead.",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 27,
+            "verdict": "WEAK"
+          },
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      },
+      {
+        "key": "weiskopf2013",
+        "verdict": "KEEP",
+        "axis_failures": [],
+        "note": "",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      },
+      {
+        "key": "mantravadi2026",
+        "verdict": "KEEP",
+        "axis_failures": [],
+        "note": "formal venue uncertain; author-page citation valid",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      },
+      {
+        "key": "qiao2026",
+        "verdict": "KEEP",
+        "axis_failures": [],
+        "note": "",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      },
+      {
+        "key": "mo2026",
+        "verdict": "KEEP",
+        "axis_failures": [],
+        "note": "optional: ACL DOI and pages",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      },
+      {
+        "key": "kirichenko2025",
+        "verdict": "KEEP",
+        "axis_failures": [],
+        "note": "optional: NeurIPS 2025 D&B version",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      },
+      {
+        "key": "qwen2025",
+        "verdict": "KEEP",
+        "axis_failures": [],
+        "note": "optional: specify arXiv v2",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      },
+      {
+        "key": "chen2024huatuo",
+        "verdict": "KEEP",
+        "axis_failures": [],
+        "note": "preprint correct; ACL 2025 version differs in title/authors",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      },
+      {
+        "key": "kwon2023vllm",
+        "verdict": "KEEP",
+        "axis_failures": [],
+        "note": "optional: pages 611-626, DOI",
+        "uses": [
+          {
+            "file": "final_report.tex",
+            "line": 38,
+            "verdict": "SUPPORTS"
+          }
+        ]
+      }
+    ],
+    "applied_fixes": {
+      "approved_by_user": "2026-12-04",
+      "jiang2025": [
+        "title corrected to NEJM AI version",
+        "line 27 mechanism attributed to released grader source refsol.py (commit 9926011)"
+      ]
+    },
+    "post_fix_status": "all cited entries KEEP after applied fixes; audit verdict above reflects the pre-fix manuscript"
+  }
+}

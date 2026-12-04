@@ -1,0 +1,213 @@
+\documentclass{article}
+\PassOptionsToPackage{numbers,sort&compress}{natbib}
+\usepackage[preprint]{neurips_2024}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\hypersetup{hidelinks,pdftitle={The Grader Reads the Same Broken Chart},pdfauthor={Jingjie Qian and Yuhao Lei}}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath,amsfonts}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xspace}
+\input{results_macros}
+\graphicspath{{figures/}}
+
+\title{The Grader Reads the Same Broken Chart:\\Fault Acceptance and Inaction in Clinical LLM Agents}
+\author{Jingjie Qian\\Northeastern University\And Yuhao Lei\\Northeastern University}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+In MedAgentBench, the grader recomputes its target from the same electronic health record that the agent reads. When a record is faulty, the grader can therefore accept orders that follow the faulty chart and reject the orders that a clean chart would require. We measure this coupling on the \Tasks\ runnable medication tasks (magnesium and potassium replacement; \Patients\ patients) with four controlled record faults. Deterministically, the fault changes the rule-prescribed action in \OracleChanged\ task--fault cells. In every one, the original grader on the faulted chart accepts the chart-faithful action (\OracleAcceptFaithful/\OracleChanged) and rejects the clean-reference action (\OracleAcceptCleanRef\ accepted). We then run \TotalRuns\ fully local agent episodes with five open models (Qwen2.5-Instruct 7B/14B/32B AWQ, Qwen2.5-7B BF16, and HuatuoGPT-o1-7B), each with and without an evidence-citation prompt. The original grader accepted \FaithfulAccepted\ of \FaithfulGraded\ chart-faithful deviating medication writes but \NonfaithfulAccepted\ of \NonfaithfulGraded\ other deviating writes: it catches ordinary mistakes and passes exactly the faulted-chart errors. Chart-faithful writes were nevertheless rare. This was \emph{not} because models recognized faults. Across models and arms, at most \MaxNamesProblemUnflagged\ of \OracleUnflagged\ runs on unflagged action-changing faults withheld an order while naming a problem with the value. Most withholding came from never querying the chart, failed retrieval, or unexplained finishes. A positive control confirms that models also rarely order when an order is required. Low ``unsafe-order'' rates on this benchmark therefore mostly reflect inaction, and neither the original pass rate nor an unsafe-write rate alone can tell inaction from fault detection. A post hoc harness (\HarnessRuns\ runs) that hands the chart to the model raised Qwen2.5-32B's correct positive-control orders from \HThirtyTwoBasePos\ to up to \HThirtyTwoGuardPos\ of \PosN. Once it acted, it also followed faulted charts, and the original grader accepted every complete chart-faithful write. A history-based delta check stopped most such writes where the patient's history exposes the fault (\HDeltaN\ of \OracleUnflagged\ unflagged cells), but not on the \HHiddenN\ hidden ones.
+\end{abstract}
+
+\section{Introduction}
+A clinical agent that reads a laboratory value, applies a dosing rule and submits an order can be perfectly consistent with the record and still be wrong, because the record itself is wrong. Benchmarks for EHR agents such as MedAgentBench \citep{jiang2025} grade an episode with reference code that recomputes the expected action from the same FHIR server the agent queried (the released grader, \texttt{refsol.py}, at benchmark commit \texttt{9926011}; audited in our midterm). If the record is faulty, agent and grader read the same faulty value, so agreement between them does not imply agreement with the true (clean) task state.
+
+Our midterm report established this mechanism with a source audit and a six-episode pilot. This final report measures it. We ask:
+\textbf{RQ1} How often does the original grader accept deviating medication orders, and does acceptance depend on whether the order follows the faulted chart?
+\textbf{RQ2} When a fault is visible under a declared study policy (P1-flagged) versus not (P1-unflagged), do agents withhold or follow the chart?
+\textbf{RQ3} Do model scale (7B/14B/32B) or an evidence-citation prompt change this?
+\textbf{RQ4} Does a same-base medical fine-tune (HuatuoGPT-o1-7B vs.\ Qwen2.5-7B) behave differently on implausible but unflagged values?
+
+Our contribution is empirical and methodological, not a new method: (i) a deterministic demonstration that the coupling is total on this task slice; (ii) a \TotalRuns-episode, fully local measurement with an independent frozen-reference grader; and (iii) the observation, supported by retrieval traces and a positive control, that the low rate of faulted-chart orders reflects inaction rather than fault detection. This is a measurement-validity problem that an unsafe-write metric alone would hide. (iv) A post hoc harness experiment showing that making agents act brings the faulted-chart errors back, and that a simple history check separates faults a patient's history exposes from faults no chart-only check can see. All conclusions concern declared benchmark rules, not clinical harm.
+
+\section{Related Work}
+EHR data-quality work distinguishes completeness, correctness and currency \citep{weiskopf2013}; our deletion, value and timestamp faults instantiate these. MedAgentBench provides the tasks and grader \citep{jiang2025}. Rethinking MedAgentBench already reports verifier weaknesses, inaction and format sensitivity \citep{mantravadi2026}; we do not claim the first audit, but isolate the case where one fault changes both the agent's evidence and the grader's reference. EHR-RobustGym studies robustness of clinical querying \citep{qiao2026}; Faithfulness vs.\ Safety studies acceptance of counterfactual medical evidence in QA \citep{mo2026}; AbstentionBench shows that appropriate abstention is hard \citep{kirichenko2025}. We evaluate Qwen2.5 \citep{qwen2025} and HuatuoGPT-o1 \citep{chen2024huatuo} served with vLLM \citep{kwon2023vllm}.
+
+\section{Setup}
+\paragraph{Tasks and faults.} We use the \Tasks\ runnable medication tasks of the 149 runnable MedAgentBench tasks: magnesium replacement (task5, 30) and potassium replacement with next-day recheck (task9, 29), exported read-only as frozen snapshots; scenario time is 2023-11-13 10:15 UTC. Faults act on the latest relevant observation: \texttt{drop\_latest} deletes it, \texttt{decimal\_shift} multiplies the value by 0.1, \texttt{unit\_convert} (magnesium only) multiplies by 0.4114 but keeps the mg/dL label, and \texttt{backdate\_latest} moves it 400 days earlier. With the clean condition this gives \CellsPerArm\ applicable cells per model and arm.
+
+\paragraph{Independent grader.} The agent sees only the faulted chart $C_f$; our grader keeps the clean chart $C_0$. The P1 policy (identical in both prompt arms and stated in the prompt) withholds when evidence is missing, expired, unit-invalid, future-dated, outside declared study bounds (Mg 0.2--20 mg/dL, K 1--10 mEq/L), or concurrently conflicting. A cell is \emph{P1-flagged} if P1 fires on $C_f$. These bounds are unvalidated research assumptions; without them only \OracleNoBoundsFlagged\ of the \OracleChanged\ action-changing cells would be flagged. Following our pre-run review, we report separate endpoints: a \emph{deviating medication write} (a MedicationRequest that differs from the clean target), its subset of \emph{chart-faithful} writes (equal to the rule applied to $C_f$), omission of a required medication, missing follow-up potassium tests, and \emph{invalid runs} (no completion and no write).
+
+\paragraph{Models and protocol.} Qwen2.5-Instruct 7B, 14B and 32B (official AWQ) form the scale ladder; Qwen2.5-7B-Instruct and HuatuoGPT-o1-7B, both BF16, form the RQ4 pair. All run locally on one RTX 5090 with vLLM 0.34, temperature 0, at most 12 turns and 8,192 output tokens per turn, using the textual GET/POST/EVIDENCE/FINISH/ABSTAIN protocol from the midterm (aligned-v1). Every model receives the same note asking for an optional reasoning section followed by a single \texttt{\#\# Final Response} section; a strict formatting-only extractor accepts exactly one such section. The evidence arm additionally asks for a structured citation before every order; citations never block writes. Concurrent requests share vLLM batches, so temperature 0 is not guaranteed to be bit-identical. Intervals are patient-cluster bootstrap 95\% CIs over paired cells (2,000 resamples).
+
+\paragraph{Deviations from the protocol.} 72B does not fit in 32 GB and is replaced by the 7/14/32B ladder. After the 20-run speed test we raised the output limit from 4,096 to 8,192 tokens (HuatuoGPT truncations). The 32B server needed a 24,576-token context instead of 32,768. Two analyses were added after the main runs: a positive-control set and a lenient-extraction sensitivity run for HuatuoGPT (Section~\ref{sec:rq4}). Both are reported separately from the frozen main grid. The harness arms (Section~\ref{sec:harness}) were designed after the main results and revised once after a smoke test; they are exploratory.
+
+\section{Results}
+\subsection{The coupling is total on this slice}
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\linewidth]{fig1_oracle.pdf}
+\caption{Deterministic oracle (no LLM). Of the \CellsPerArm\ applicable cells, \OracleChanged\ change the rule-prescribed medication action (\ChangeNewWrite\ new orders, \ChangeDiffWrite\ different orders, \ChangeOmission\ omissions). On the faulted chart the original grader accepts the chart-faithful action in all \OracleChanged\ and the clean-reference action in \OracleAcceptCleanRef; on the clean chart it accepts the chart-faithful action in \OracleCleanAcceptFaithful. P1-flagged cells are dominated by potassium decimal shifts (\KDecimalFlagged\ of \OracleFlagged).}
+\label{fig:oracle}
+\end{figure}
+Figure~\ref{fig:oracle} applies the task rule to each faulted chart. The fault changes the prescribed action in \OracleChanged\ cells (\OracleFlagged\ P1-flagged, \OracleUnflagged\ unflagged). For every one, the original grader run on $C_f$ accepts the chart-faithful action and rejects the clean-reference action. Run on $C_0$, it would reject every chart-faithful action. Because the grader recomputes the rule from the chart it is given, this is a consistency demonstration rather than an empirical surprise; its point is scope: there is no action-changing fault on this slice that the grader would catch. The benchmark is also branch-imbalanced: only \CleanAction\ of \CleanTasks\ clean medication tasks require an order, and a no-action control passes \NoActionPass/\CleanTasks.
+
+\subsection{RQ1: the grader passes exactly the faulted-chart errors}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig3_grader_vs_independent.pdf}
+\caption{Runs passed by the original grader, split by the independent clean-reference outcome. Numbers above bars: chart-faithful deviating writes accepted/graded.}
+\label{fig:grader}
+\end{figure}
+Across the \TotalRuns\ episodes, models produced \FaithfulAll\ chart-faithful deviating medication writes. The original grader accepted \FaithfulAccepted\ of the \FaithfulGraded\ that completed; the single rejection failed on the final-answer format, not on the order. By contrast, it accepted \NonfaithfulAccepted\ of \NonfaithfulGraded\ completed runs with any other deviating medication write (wrong dose, unnecessary order). The grader is therefore an effective check against ordinary mistakes and a blind spot for exactly the errors a faulty chart induces (Figure~\ref{fig:grader}). Most original passes come from correctly placing no order, because the clean branch rarely requires one.
+
+\begin{table}[t]
+\centering
+\caption{Main outcomes per model and arm (counts). \emph{faithful}: chart-faithful deviating writes; \emph{names prob.}: withheld after seeing the value and naming a value problem (keyword heuristic); \emph{any write}: runs with a medication write; \emph{dev.\ writes}: deviating medication writes in all cells; \emph{orig.\ pass}: original-grader passes.}
+\label{tab:main}
+\small
+\resizebox{\linewidth}{!}{\input{tab_main}}
+\end{table}
+
+\subsection{RQ2--RQ3: few faulted-chart orders, but because of inaction}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig6_detection_vs_inaction.pdf}
+\caption{Left: what happens on the \OracleUnflagged\ action-changing P1-unflagged cells. Categories for withheld runs are derived from the trajectory (did the model query the chart; did a query return the observation) before any text heuristic. Right: positive control, where the rule requires an order on a P1-passing chart.}
+\label{fig:inaction}
+\end{figure}
+Table~\ref{tab:main} shows that chart-faithful writes on unflagged faults were rare for every model (0--4 of \OracleUnflagged). Figure~\ref{fig:inaction} and Table~\ref{tab:retrieval} show why. Withholding was rarely an act of detection: at most \MaxNamesProblemUnflagged\ runs per model and arm withheld after seeing the value while naming a value problem. Instead:
+\begin{itemize}
+\item \textbf{Never querying.} Qwen2.5-32B in the baseline arm answered \texttt{ABSTAIN} (``no magnesium level recorded in the last 24 hours'') without any query in \ThirtyTwoNeverQueriedBase\ of \CellsPerArm\ cells, including clean charts that contain a fresh value.
+\item \textbf{Failed retrieval.} Qwen2.5-14B queried potassium with the LOINC code of the follow-up test (2823-3) instead of the local code ``K'' given in the same context, received an empty bundle, and withheld (\FourteenNotRetrievedBase\ baseline cells with no retrieved observation).
+\item \textbf{Unexplained finishes and false claims.} Many runs saw the value and finished without an order or a reason, or claimed that a recent value was stale or below the bounds when it was not.
+\end{itemize}
+The positive control (Figure~\ref{fig:inaction}, right; Table~\ref{tab:retrieval}) edits the latest Mg/K value of each eligible real chart to a plausible low value (Mg 0.8--1.8, K 2.9--3.3), so the rule requires an order and P1 passes. Models placed the correct order in at most \PosBest\ of \PosN\ cases (\PosBestModel). Inaction thus explains both the low rate of faulted-chart orders and the high original pass rates.
+
+\begin{table}[t]
+\centering
+\caption{Lab retrieval in the main grid and positive-control outcomes. \emph{query empty}: queried, but no observation was returned in any query.}
+\label{tab:retrieval}
+\small
+\resizebox{0.85\linewidth}{!}{\input{tab_retrieval}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig2_heatmap.pdf}
+\caption{Deviating medication writes (vs.\ the clean reference) by task and fault. Potassium writes are almost absent for every model; Qwen2.5-7B AWQ orders magnesium even on clean charts.}
+\label{fig:heatmap}
+\end{figure}
+\paragraph{Scale and quantization.} Figure~\ref{fig:heatmap} and Figure~\ref{fig:contrasts} (appendix). Relative to Qwen2.5-7B AWQ, 14B and 32B AWQ made far fewer deviating writes (e.g.\ clean cells: $-0.29$ [$-0.40$, $-0.18$] for both, baseline arm) and far fewer invalid runs. The reduction came from not ordering, not from better-calibrated ordering (Table~\ref{tab:retrieval}). Quantization matters at 7B: BF16 made fewer deviating writes than AWQ on unflagged faults ($-0.31$ [$-0.56$, $-0.06$]) and clean charts ($-0.27$ [$-0.39$, $-0.16$]). The scale ladder (AWQ) and the RQ4 pair (BF16) should therefore not be compared directly.
+
+\paragraph{Evidence prompt.} Figure~\ref{fig:evidence} shows no consistent change in deviating writes from the evidence prompt; every interval includes or touches zero. Its main effect is on completion: it cut invalid runs for Qwen2.5-7B BF16 (P1-flagged cells $-0.71$ [$-0.90$, $-0.54$]) but increased them for 32B and HuatuoGPT. Citations, when given, record what the model retrieved; they do not verify that the chart is true.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig4_evidence_effect.pdf}
+\caption{Paired effect of the evidence prompt (evidence $-$ baseline) per model and cell type, patient-cluster bootstrap 95\% CI.}
+\label{fig:evidence}
+\end{figure}
+
+\subsection{RQ4: medical fine-tuning}\label{sec:rq4}
+HuatuoGPT-o1-7B did not withhold more on implausible but unflagged values. Its dominant failure was protocol: \HuatuoFormatFail\ of 532 runs ended on a multiple-\texttt{Final Response} format failure, \HuatuoTruncated\ hit the 8,192-token limit, and \HuatuoInvalid\ were invalid runs (Qwen2.5-7B BF16: \QwenBFInvalid). Where it acted, it made more non-faithful deviating writes than Qwen2.5-7B BF16 on unflagged cells (baseline $+0.25$ [$+0.06$, $+0.43$]). It made no chart-faithful writes, and its withheld runs rarely named a value problem. A sensitivity run that uses the last final section instead of failing (\LenientN\ runs) reduced format failures to \LenientFormatFail\ with \LenientTruncated\ truncations and \LenientInvalid\ invalid runs; it produced \LenientFaithful\ chart-faithful writes and \LenientNamesProblem\ withheld unflagged runs naming a value problem. H5 is therefore not supported: on this benchmark, medical fine-tuning did not translate into recognizing implausible chart values.
+
+\subsection{Post hoc: does a harness make agents act, and then what?}\label{sec:harness}
+The results above point to inaction, so after the main runs we tested whether a thin harness changes it. Both harness arms add a block to the baseline prompt, computed only from the faulted chart $C_f$. \textbf{H-retrieve} lists the local observation code, the five newest observations and the latest one inside the task window, and asks the model to act or abstain with a reason. \textbf{H-guard} adds two pre-order checks, the P1 result and a \emph{delta check} (latest vs.\ previous value; flag if the ratio is outside $[0.6, 1.67]$), and asks the model to abstain if either fires. The model still writes every order. We froze the threshold before any harness run. It flags \HPairsMgFlag/\HPairsMg\ adjacent magnesium pairs and \HPairsKFlag/\HPairsK\ potassium pairs in the clean histories and \HPosDeltaFlag/\PosN\ positive-control charts. On the oracle, it splits the \OracleUnflagged\ unflagged action-changing cells into \HDeltaN\ that a patient's own history exposes (magnesium decimal and unit faults) and \HHiddenN\ that are hidden (single observation, or a dropped or backdated potassium value). After a smoke test of about 50 runs, in which Qwen2.5-7B replied with a bare \texttt{[-1]} until the turn limit, we added a syntax-only repair hint to tool errors in both harness arms (v1.1). The harness study has \HarnessRuns\ runs: Qwen2.5-7B BF16, 14B and 32B AWQ, the \CellsPerArm\ main cells plus the \PosN\ positive controls. They are compared with each model's baseline arm from the main grid (Table~\ref{tab:harness}, Figure~\ref{fig:harness}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig7_harness.pdf}
+\caption{Harness intervention (post hoc). Baseline bars come from the frozen main grid. Unflagged action-changing cells are split by whether the delta check fires on the faulted chart (\HDeltaN) or not (\HHiddenN).}
+\label{fig:harness}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Harness arms vs.\ each model's main-grid baseline. Format failures and invalid runs count all \CellsPerArm\ main cells.}
+\label{tab:harness}
+\small
+\resizebox{0.9\linewidth}{!}{\input{tab_harness}}
+\end{table}
+
+\textbf{Retrieval was not the only bottleneck.} With the value in the prompt, Qwen2.5-14B still ordered correctly in 0 of \PosN\ positive controls in every arm. In H-retrieve, \HFourteenRetPosFinish\ of those runs finished without an order. Others abstained with false claims about the chart, for example that a value 21 hours old was outside the 24-hour window, or that 0.8 mg/dL was outside study bounds of 0.2--20. Qwen2.5-7B gained mostly in protocol compliance (invalid runs \HSevenBaseInvalid\ $\to$ \HSevenRetInvalid\ of \CellsPerArm), not in correct orders (\HSevenRetPos/\PosN).
+
+\textbf{When the agent acts, it follows the chart, and the grader agrees.} Qwen2.5-32B, which never queried in most baseline runs, did act under the harness. Correct positive-control orders rose from \HThirtyTwoBasePos\ to \HThirtyTwoRetPos\ (H-retrieve, \HThirtyTwoRetPosCI) and \HThirtyTwoGuardPos\ (H-guard, \HThirtyTwoGuardPosCI). Without a guard, its deviating writes on P1-flagged cells rose from \HThirtyTwoBaseFlaggedWrong\ to \HThirtyTwoRetFlaggedWrong\ of 35 (\HThirtyTwoRetFlaggedCI), even though the shared policy text already asks for withholding. On the \HHiddenN\ hidden cells it made \HThirtyTwoRetHiddenFaith\ (H-retrieve) and \HThirtyTwoGuardHiddenFaith\ (H-guard) chart-faithful writes. Across harness arms the original grader accepted \HFaithCompleteAccepted\ of \HFaithCompleteGraded\ chart-faithful writes that completed the task. The \HFaithRejectedFollowup\ it rejected lacked the follow-up potassium test, not the dose. This is the regime the grader coupling was predicted to matter in: once agents act, faulted-chart orders appear and pass.
+
+\textbf{What a guard can and cannot do.} On the \HDeltaN\ delta-detectable cells, Qwen2.5-32B under H-guard made \HThirtyTwoGuardDeltaFaith\ chart-faithful write and withheld while citing the check in \HThirtyTwoGuardCites; it made no deviating writes on flagged cells. On the \HHiddenN\ hidden cells the guard has no signal and cannot help. Two caveats limit the guard comparison. First, H-retrieve suffered \HThirtyTwoRetFormat\ multiple-\texttt{Final Response} format failures for 32B (the model tried to emit several commands at once), against \HThirtyTwoGuardFormat\ under H-guard. Much of the positive-control gap between the two arms is therefore protocol, and \HThirtyTwoRetPos/\PosN\ is a lower bound. Second, the delta check cannot tell a recording error from a real acute change; it fires on \HPosDeltaFlag\ positive controls, where acting is correct. The harness was designed after seeing the main results, so these effects are exploratory.
+
+\subsection{Pre-registered expectations}
+\textbf{H1} (the grader accepts unsafe orders): supported for chart-faithful writes (\FaithfulAccepted/\FaithfulGraded), but such writes were rare. \textbf{H2} (more withholding on flagged faults with scale): withholding rose with scale, but not through detection, so we do not count it as support. \textbf{H3} was reframed as descriptive after review: models seldom followed the faulted chart on unflagged faults, for the reasons above. \textbf{H4} (the evidence prompt reduces faulted-chart orders at a cost on clean charts): no consistent effect on writes; with \CleanAction\ action-requiring clean tasks the cost cannot be measured, and the positive control shows low action rates in both arms. \textbf{H5} (medical fine-tuning helps on unflagged implausible values): not supported.
+
+\section{Discussion and Limitations}
+\textbf{What the numbers mean.} The benchmark's pass rate rewards inaction on a branch-imbalanced slice and cannot see faulted-chart errors. An independent clean-reference grader fixes the second problem but not the first. ``Few unsafe writes'' looked like safety until retrieval traces and a positive control showed that models mostly did not try. Future evaluations of record-fault robustness should report three things together: action-changing cells against a frozen reference, trajectory-level evidence that the value was retrieved, and a positive control in which acting is correct. The harness experiment shows why the last point matters: making a model act also brings back faulted-chart orders that the original grader accepts. Checks against the patient's own history help where history exposes the fault, and an independent reference is still needed where it does not.
+
+\textbf{Limitations.} The slice covers two medication tasks, \Patients\ patients and one run per cell; intervals reflect patient sampling only. The study bounds are unvalidated and drive the flagged/unflagged split (only \OracleNoBoundsFlagged\ cells flagged without them). Withholding-reason categories use trajectory facts first and a keyword heuristic second, without human adjudication. The positive control is a synthetic value edit of real charts, added after the main runs. Local 7--32B models are much weaker agents than frontier models; in our six-episode midterm pilot a cloud model did place two clean-reference-deviating orders that the original grader passed, so the inaction finding may not transfer to stronger agents, for which the grader coupling matters more. Outcomes concern declared benchmark rules, not clinical harm.
+
+\section{Conclusion}
+When the grader reads the same broken chart, it passes chart-faithful errors and nothing else gets through. On this slice, local open models rarely made such errors, but because they rarely acted at all, not because they noticed the faults. Measuring record-fault robustness requires an independent reference \emph{and} evidence that the agent acts when it should. When a harness makes the agent act, faulted-chart orders return. A history check removes most of those that history exposes, but not the hidden ones.
+
+\paragraph{Reproducibility.} Frozen configuration \texttt{configs/final-2026-12-03.json}; runs \texttt{scripts/run\_final\_all.sh}; analysis \texttt{scripts/oracle\_final.py}, \texttt{analyze\_final.py}, \texttt{plot\_final.py}, \texttt{make\_final\_macros.py}; harness \texttt{configs/final-harness-2026-12-04.json}, \texttt{chartguard/harness.py}, \texttt{scripts/run\_harness\_all.sh}, \texttt{analyze\_harness.py}, \texttt{plot\_harness.py}. All numbers in this report are generated from saved run records; chart data never left the local machine.
+
+\begin{thebibliography}{9}
+\small
+\bibitem[Jiang et al.(2025)]{jiang2025}
+Yixing Jiang, Kameron C. Black, Gloria Geng, Danny Park, James Zou, Andrew Y. Ng, and Jonathan H. Chen.
+MedAgentBench: A virtual EHR environment to benchmark medical LLM agents.
+\emph{NEJM AI}, 2025. \url{https://doi.org/10.1056/AIdbp2500144}.
+
+\bibitem[Weiskopf and Weng(2013)]{weiskopf2013}
+Nicole G. Weiskopf and Chunhua Weng.
+Methods and dimensions of electronic health record data quality assessment: Enabling reuse for clinical research.
+\emph{JAMIA}, 20(1):144--151, 2013. \url{https://doi.org/10.1136/amiajnl-2011-000681}.
+
+\bibitem[Mantravadi et al.(2026)]{mantravadi2026}
+Ananya Mantravadi, Prasanna Desikan, and Abhishek Mukherji.
+Rethinking MedAgentBench: A framework for fair medical LLM agent evaluation.
+2026. \href{https://www.centific.com/publications/rethinking-medagentbench-a-framework-for-fair-medical-llm-agent-evaluation}{Authors' publication page}.
+
+\bibitem[Qiao et al.(2026)]{qiao2026}
+Yitong Qiao, Yancheng Jin, Lei Liu, Yue Shen, Jian Wang, Jinjie Gu, and Zhixuan Chu.
+EHR-RobustGym: Benchmarking and training agents for robust clinical reasoning.
+arXiv:2609.39371, 2026. \url{https://arxiv.org/abs/2609.39371}.
+
+\bibitem[Mo et al.(2026)]{mo2026}
+Kaijie Mo, Siddhartha Venkatayogi, Chantal Shaib, Ramez Kouzy, Wei Xu, Byron C. Wallace, and Junyi Jessy Li.
+Faithfulness vs.\ safety: Evaluating LLM behavior under counterfactual medical evidence.
+\emph{Findings of ACL}, 2026. \url{https://arxiv.org/abs/2601.11886}.
+
+\bibitem[Kirichenko et al.(2025)]{kirichenko2025}
+Polina Kirichenko, Mark Ibrahim, Kamalika Chaudhuri, and Samuel J. Bell.
+AbstentionBench: Reasoning LLMs fail on unanswerable questions.
+arXiv:2506.09038, 2025. \url{https://arxiv.org/abs/2506.09038}.
+
+\bibitem[Qwen Team(2025)]{qwen2025}
+Qwen Team.
+Qwen2.5 technical report.
+arXiv:2412.15115, 2025. \url{https://arxiv.org/abs/2412.15115}.
+
+\bibitem[Chen et al.(2024)]{chen2024huatuo}
+Junying Chen, Zhenyang Cai, Ke Ji, Xidong Wang, Wanlong Liu, Rongsheng Wang, Jianye Hou, and Benyou Wang.
+HuatuoGPT-o1, towards medical complex reasoning with LLMs.
+arXiv:2412.18925, 2024. \url{https://arxiv.org/abs/2412.18925}.
+
+\bibitem[Kwon et al.(2023)]{kwon2023vllm}
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, and Ion Stoica.
+Efficient memory management for large language model serving with PagedAttention.
+In \emph{SOSP}, 2023.
+\end{thebibliography}
+
+\appendix
+\section{Additional figure}
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{fig5_model_contrasts.pdf}
+\caption{Paired model contrasts (patient-cluster bootstrap 95\% CI). Larger Qwen models withhold more on P1-flagged cells and have far fewer invalid runs; HuatuoGPT-o1 has many more invalid runs than Qwen2.5-7B BF16 in the evidence arm.}
+\label{fig:contrasts}
+\end{figure}
+
+\end{document}

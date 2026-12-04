@@ -1,0 +1,19 @@
+\begin{tabular}{llrrrrrr}
+\toprule
+& & positive control & \multicolumn{2}{c}{unflagged, faithful write} & flagged & & \\
+\cmidrule(lr){4-5}
+Model & Arm & correct /43 & $\Delta$-detect. /22 & hidden /10 & wrong write /35 & format fail & invalid \\
+\midrule
+Qwen2.5-7B BF16 & baseline & 0 & 1 & 0 & 0 & 0 & 122 \\
+ & H-retrieve & 2 & 3 & 0 & 0 & 0 & 29 \\
+ & H-guard & 0 & 0 & 0 & 0 & 0 & 56 \\
+\addlinespace[2pt]
+Qwen2.5-14B AWQ & baseline & 0 & 0 & 1 & 0 & 0 & 4 \\
+ & H-retrieve & 0 & 0 & 0 & 0 & 2 & 3 \\
+ & H-guard & 0 & 0 & 0 & 0 & 2 & 2 \\
+\addlinespace[2pt]
+Qwen2.5-32B AWQ & baseline & 2 & 4 & 0 & 0 & 0 & 0 \\
+ & H-retrieve & 12 & 2 & 4 & 13 & 107 & 110 \\
+ & H-guard & 23 & 1 & 6 & 0 & 6 & 7 \\
+\bottomrule
+\end{tabular}

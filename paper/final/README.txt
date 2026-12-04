@@ -1,0 +1,27 @@
+Clinical Chart Safety -- final report
+
+Main file: final_report.tex  (NeurIPS 2024 preprint style, unchanged)
+Generated inputs (do not edit by hand):
+  results_macros.tex, tab_main.tex, tab_retrieval.tex, tab_harness.tex  <- scripts/make_final_macros.py
+  figures/fig1-6                                       <- scripts/plot_final.py
+  figures/fig7_harness                                 <- scripts/plot_harness.py
+Upstream data: results/final/oracle.json (scripts/oracle_final.py),
+               results/final/analysis.json, cells.csv (scripts/analyze_final.py)
+
+Rebuild everything from saved run records (project root):
+  python scripts/oracle_final.py
+  uv run --with numpy python scripts/analyze_final.py
+  uv run --with numpy --with matplotlib python scripts/plot_final.py
+  uv run --with numpy python scripts/analyze_harness.py      # -> results/final/harness.json
+  uv run --with numpy --with matplotlib python scripts/plot_harness.py
+  python scripts/make_final_macros.py
+  cd paper/final && latexmk -pdf final_report.tex
+
+Team-member contributions are intentionally omitted (as in the midterm); add
+confirmed information before submission and recheck any page limit.
+Citations audited 2026-12-04 (/citation-audit): all 9 exist; jiang2025 title and line-27
+attribution fixed. See CITATION_AUDIT.md.
+
+Harness study (post hoc, 2026-12-04): configs/final-harness-2026-12-04.json and
+configs/final-harness-positive-2026-12-04.json; runs via scripts/run_harness_all.sh
+(results/final/runs-harness, runs-harness-positive). Baseline arm is reused from the main grid.

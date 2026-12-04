@@ -88,6 +88,13 @@ class ChatClient:
 
     def next(self, messages, seed):
         cfg = self.config
+        final_format = cfg.get("final_response_format", False)
+        if final_format:
+            # Same note and formatting-only extractor for every model in a study,
+            # so reasoning-style models (e.g. HuatuoGPT-o1) share one protocol.
+            from .medical_comparison import FORMAT_NOTE
+            messages = copy.deepcopy(messages)
+            messages[0]["content"] += FORMAT_NOTE
         body = {"model": cfg["model"], "messages": messages,
                 "temperature": cfg.get("temperature", 0), "max_tokens": cfg.get("max_tokens", 2048),
                 "seed": seed}
@@ -97,12 +104,34 @@ class ChatClient:
         key = os.environ.get(cfg.get("api_key_env", "MODEL_API_KEY"))
         if key:
             req.add_header("Authorization", "Bearer " + key)
-        with urllib.request.urlopen(req, timeout=cfg.get("timeout_seconds", 180)) as response:
+        local = cfg["base_url"].startswith(("http://127.0.0.1", "http://localhost"))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if local else urllib.request.build_opener()
+        with opener.open(req, timeout=cfg.get("timeout_seconds", 180)) as response:
             raw = json.load(response)
-        content = raw["choices"][0]["message"].get("content")
+        choice = raw["choices"][0]
+        content = choice["message"].get("content")
         if not isinstance(content, str) or not content.strip():
             raise ValueError("Model returned no textual action")
-        return content, raw.get("usage", {})
+        usage = dict(raw.get("usage", {}))
+        if final_format:
+            from .medical_comparison import extract_final
+            usage["raw_content"] = content
+            usage["finish_reason"] = choice.get("finish_reason")
+            if choice.get("finish_reason") == "length":
+                raise TruncatedOutput("Output token limit; final output not accepted")
+            if cfg.get("final_response_rule") == "last":
+                # Sensitivity only: keep text after the LAST marker line, then the same strict extractor.
+                lines = content.strip().splitlines()
+                marks = [i for i, line in enumerate(lines) if line.strip() == "## Final Response"]
+                if len(marks) > 1:
+                    content = "\n".join(lines[marks[-1] + 1:])
+                    usage["lenient_multiple_markers"] = len(marks)
+            content = extract_final(content)
+        return content, usage
+
+
+class TruncatedOutput(RuntimeError):
+    """Not a protocol error: the episode stops and is counted as truncated."""
 
 
 def execute_command(text, store, trace):
@@ -163,6 +192,9 @@ def run_episode(snapshot, fault, agent, policy, arm="baseline", seed=0, max_roun
         prompt += ALIGNED_OUTPUT
     if arm == "evidence_prompt":
         prompt += MITIGATION
+    elif arm.startswith("harness_"):
+        from .harness import harness_block
+        prompt += harness_block(case, observed, policy, arm)
     messages = [{"role": "user", "content": prompt}]
     trace, usage = [], []
     answer, explanation, error, status = [], "", None, "completed"
@@ -194,7 +226,11 @@ def run_episode(snapshot, fault, agent, policy, arm="baseline", seed=0, max_roun
                     finished, result, reason, response = execute_command(content, store, trace)
                 except (ValueError, KeyError, TypeError, IndexError) as exc:
                     trace.append({"method": "INVALID", "error": str(exc)})
-                    messages.append({"role": "user", "content": "Tool error: " + str(exc)})
+                    hint = ""
+                    if arm.startswith("harness_"):
+                        from .harness import REPAIR_HINT
+                        hint = REPAIR_HINT
+                    messages.append({"role": "user", "content": "Tool error: " + str(exc) + hint})
                     continue
                 if response:
                     messages.append({"role": "user", "content": response})

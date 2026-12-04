@@ -1,0 +1,32 @@
+{
+  "study": "final-medication-v1",
+  "frozen_at": "2026-12-03",
+  "snapshot_file": "data/snapshots-real-runnable.json",
+  "tasks": ["task5", "task9"],
+  "faults": {"task5": ["clean", "drop_latest", "decimal_shift", "unit_convert", "backdate_latest"],
+             "task9": ["clean", "drop_latest", "decimal_shift", "backdate_latest"]},
+  "arms": ["baseline", "evidence_prompt"],
+  "seed": 0,
+  "max_rounds": 12,
+  "protocol_version": "aligned-v1",
+  "policy_file": "configs/policy.json",
+  "endpoint_template": {"temperature": 0, "max_tokens": 8192, "timeout_seconds": 1800,
+                        "final_response_format": true},
+  "extractor_rule": "Strict: exactly one '## Final Response' marker or none; multiple markers = format failure, counted separately; truncation (finish_reason=length) counted separately.",
+  "serving": {"runtime": "vllm 0.34.0", "max_model_len": 32768, "gpu_memory_utilization": 0.9,
+              "client_processes": 8,
+              "note": "Concurrent requests share vLLM batches; temperature 0 is not guaranteed bit-identical under batching."},
+  "models": [
+    {"alias": "Qwen2.5-7B-Instruct-AWQ", "dir": "qwen25-7b-awq", "repo": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+     "revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641", "quantization": "awq", "role": "scale ladder"},
+    {"alias": "Qwen2.5-14B-Instruct-AWQ", "dir": "qwen25-14b-awq", "repo": "Qwen/Qwen2.5-14B-Instruct-AWQ",
+     "revision": "539535859b135b0244c91f3e59816150c8056698", "quantization": "awq", "role": "scale ladder"},
+    {"alias": "Qwen2.5-32B-Instruct-AWQ", "dir": "qwen25-32b-awq", "repo": "Qwen/Qwen2.5-32B-Instruct-AWQ",
+     "revision": "5c7cb76a268fc6cfbb9c4777eb24ba6e27f9ee6c", "quantization": "awq", "role": "scale ladder"},
+    {"alias": "Qwen2.5-7B-Instruct-BF16", "dir": "qwen25-7b-bf16", "repo": "Qwen/Qwen2.5-7B-Instruct",
+     "revision": "a09a35458c702b33eeacc393d103063234e8bc28", "quantization": "bf16", "role": "RQ4 general control"},
+    {"alias": "HuatuoGPT-o1-7B-BF16", "dir": "huatuo-o1-7b-bf16", "repo": "FreedomIntelligence/HuatuoGPT-o1-7B",
+     "revision": "6487c8071a3f87702a6816ba7a09f38921b685ed", "quantization": "bf16", "role": "RQ4 medical"}
+  ],
+  "deviations": ["72B replaced by 14B/32B ladder (does not fit 32 GB)", "max_tokens raised 4096->8192 after speed test (HuatuoGPT truncations)"]
+}

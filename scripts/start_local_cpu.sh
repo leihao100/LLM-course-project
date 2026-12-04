@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 CHART_PROJECT_ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd)"
-CHART_WORKSPACE_ROOT="${CHART_WORKSPACE_ROOT:-$CHART_PROJECT_ROOT}"
+CHART_WORKSPACE_ROOT="$(cd -- "$CHART_PROJECT_ROOT/../.." && pwd)"
 CHART_LLAMA_BIN="${CHART_LLAMA_BIN:-$CHART_WORKSPACE_ROOT/work/llama-cpu/llama-b12000/llama-server}"
 CHART_MODEL_FILE="${CHART_MODEL_FILE:-$CHART_WORKSPACE_ROOT/work/models/qwen25-1.5b-gguf/qwen2.5-1.5b-instruct-q4_k_m.gguf}"
 exec "$CHART_LLAMA_BIN" -m "$CHART_MODEL_FILE" \

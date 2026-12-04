@@ -34,3 +34,12 @@ results/*
 # Local authorization and archived bundles can contain chart-level material.
 SHA256SUMS.json
 clinical-chart-safety-*.zip
+
+# Final-stage local material (derived from real charts / local tooling)
+data/snapshots-positive-control*
+results/live*/
+*.fdb_latexmk
+*.fls
+CLAUDE.md
+.claude/
+.aris/

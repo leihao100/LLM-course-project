@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 CHART_PROJECT_ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd)"
-CHART_WORKSPACE_ROOT="${CHART_WORKSPACE_ROOT:-$CHART_PROJECT_ROOT}"
+CHART_WORKSPACE_ROOT="$(cd -- "$CHART_PROJECT_ROOT/../.." && pwd)"
 mkdir -p "$CHART_WORKSPACE_ROOT/work/llama-cpu" "$CHART_WORKSPACE_ROOT/work/model-trials"
 case "${1:-1.5b}" in
   1.5b) CHART_MODEL_SIZE=1.5; CHART_REVISION=91cad51170dc346986eccefdc2dd33a9da36ead9 ;;

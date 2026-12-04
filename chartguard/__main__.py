@@ -36,7 +36,7 @@ def load_snapshots(path):
         ids.add(case["id"])
         if kind(case) not in TASKS:
             raise ValueError("Task outside scoped evaluation")
-        if snapshot["source"]["type"] not in ("benchmark_snapshot", "synthetic_fixture"):
+        if snapshot["source"]["type"] not in ("benchmark_snapshot", "synthetic_fixture", "positive_control_value_edit"):
             raise ValueError("Unknown snapshot source type")
         resources = ordered(snapshot["resources"])
         keys = [(r["resourceType"], r["id"]) for r in resources]

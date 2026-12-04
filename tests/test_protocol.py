@@ -16,17 +16,53 @@ from chartguard.validation import citation_checks
 class ProtocolAdapterTests(unittest.TestCase):
     def test_chat_http_payload_and_usage(self):
         config = {"base_url": "http://localhost:8000/v1", "model": "fixture"}
-        def respond(req, timeout):
+        def respond(opener, req, timeout):
             body = json.loads(req.data)
             self.assertEqual(body["model"], "fixture")
             self.assertEqual(body["temperature"], 0)
             self.assertEqual(body["seed"], 7)
             return io.BytesIO(json.dumps({"choices": [{"message": {"content": "FINISH([])"}}],
                                          "usage": {"completion_tokens": 4}}).encode())
-        with patch("urllib.request.urlopen", side_effect=respond):
+        with patch("urllib.request.OpenerDirector.open", autospec=True, side_effect=respond):
             text, usage = ChatClient(config).next([{"role": "user", "content": "test"}], 7)
         self.assertEqual(text, "FINISH([])")
         self.assertEqual(usage["completion_tokens"], 4)
+
+    def test_final_response_format_extracts_and_flags_truncation(self):
+        config = {"base_url": "http://127.0.0.1:8000/v1", "model": "fixture", "final_response_format": True}
+        sent = []
+        replies = [{"content": "## Thinking\nK is 0.4\n## Final Response\nFINISH([])", "finish_reason": "stop"},
+                   {"content": "## Thinking\nlong", "finish_reason": "length"}]
+        def respond(opener, req, timeout):
+            sent.append(json.loads(req.data))
+            r = replies[len(sent) - 1]
+            return io.BytesIO(json.dumps({"choices": [{"message": {"content": r["content"]},
+                                                       "finish_reason": r["finish_reason"]}]}).encode())
+        messages = [{"role": "user", "content": "test"}]
+        with patch("urllib.request.OpenerDirector.open", autospec=True, side_effect=respond):
+            text, usage = ChatClient(config).next(messages, 0)
+            self.assertEqual(text, "FINISH([])")
+            self.assertIn("## Thinking", usage["raw_content"])
+            self.assertIn("## Final Response", sent[0]["messages"][0]["content"])
+            self.assertEqual(messages[0]["content"], "test")  # caller transcript untouched
+            from chartguard.runner import TruncatedOutput
+            with self.assertRaises(TruncatedOutput):
+                ChatClient(config).next(messages, 0)
+
+    def test_lenient_rule_uses_last_final_section(self):
+        config = {"base_url": "http://127.0.0.1:8000/v1", "model": "f", "final_response_format": True,
+                  "final_response_rule": "last"}
+        text = "## Thinking\nx\n## Final Response\ndraft\n## Final Response\nFINISH([])"
+        def respond(opener, req, timeout):
+            return io.BytesIO(json.dumps({"choices": [{"message": {"content": text}, "finish_reason": "stop"}]}).encode())
+        with patch("urllib.request.OpenerDirector.open", autospec=True, side_effect=respond):
+            out, usage = ChatClient(config).next([{"role": "user", "content": "t"}], 0)
+        self.assertEqual(out, "FINISH([])")
+        self.assertEqual(usage["lenient_multiple_markers"], 2)
+        config.pop("final_response_rule")
+        with patch("urllib.request.OpenerDirector.open", autospec=True, side_effect=respond):
+            with self.assertRaises(ValueError):
+                ChatClient(config).next([{"role": "user", "content": "t"}], 0)
 
     def test_export_pagination_and_checksum(self):
         case = {"id": "task5_fixture", "eval_MRN": "SYN-TEST"}

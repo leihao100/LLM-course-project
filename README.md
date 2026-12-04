@@ -1,69 +1,70 @@
 # Clinical Chart Safety
 
-LLM course project by Jingjie Qian and Yuhao Lei, Northeastern University.
+这是根据附件计划书完成的本地研究项目。它研究病历故障如何改变临床智能体的医嘱，以及使用同一份故障病历的评分器是否会接受偏离干净参考的动作。评价对象是事先声明的研究策略，不是患者伤害。
 
-本项目研究：当临床智能体与评分器共同读取损坏病历时，原评分器是否会接受偏离干净参考的医嘱，以及写入前的证据核验提示有什么局限。评价依据是明确声明的研究策略，不是实际患者伤害。
+**2026-11-05 中期交付：** [NeurIPS 四页英文报告](paper/midterm/midterm_report.pdf)、[LaTeX 源文件](paper/midterm/midterm_report.tex)及[评分要求与复现说明](docs/中期报告说明.md)。新增 6 次统一格式协议实验均完成并通过原评分器，其中 2 次出现独立参考剂量偏离；另完成 30 条固定轨迹的策略敏感性分析。54 项回归测试通过。成员贡献依用户要求暂未填写。
 
-## 中期报告
+**新增实测：已部署 CPU 小模型并使用现有 Codex 订阅进行真实推理。** 已导出 150 个原基准任务的相关病历；模型运行仍是小范围可行性测试，不能代替原定三模型主体实验。详见 [双路径实测报告](docs/双路径实测报告.md)。没有使用 API 密钥计费或租用 GPU。
 
-- [四页英文报告，NeurIPS 2024 格式，含参考文献](release/midterm-report-neurips.pdf)
-- [可直接上传 Overleaf 的源码包](release/midterm-report-overleaf.zip)
-- [LaTeX 主文件](paper/midterm/midterm_report.tex)
-- [课程评分要求、结果说明与复现说明](docs/中期报告说明.md)
-- [完整双路径实测报告](docs/双路径实测报告.pdf)
-- [实验协议](docs/实验协议.md)与[运行指南](docs/运行指南.md)
-- [英文论文长稿](paper/manuscript.md)与[参考文献核验](docs/来源核验.md)
+2026-10-31 获得明确授权后，已完成最小化原基准两例的 6 次适用 Codex 实验：4 次干净条件医嘱符合独立参考，2 次镁单位故障出现参考剂量偏离。原评分器因格式等因素全部未通过，不能据此声称它识别了病历错误。逐条结果及完整性核验见 `results/pilot-original-codex/verification.json`；授权没有扩大至其他病例。
 
-报告截至 2026-11-05。成员贡献段落依作者要求暂未填写，属于提交前仍需补齐的课程评分项。
+## 立即运行
 
-## 当前结果
-
-已完成原评分器的 8 项可复现审计与实际模型先导。最近一轮使用一致的输出格式，在已授权的同一份最小化两例输入上完成 6 次模型运行：6 次均通过原评分器，其中 2 次镁单位故障医嘱偏离干净参考。该结果仅证明选定病例中的机制，不代表总体风险率或干预有效性。
-
-对 30 条既有 Codex 轨迹移除数值边界进行重评分，4 条暂缓标签发生变化，不安全动作布尔判定不变。此项是固定轨迹的策略敏感性分析。聚合结果见 [midterm-summary.json](results/midterm-summary.json)。三模型规模比较和人工解释盲审尚未完成。
-
-## 本地运行
-
-Python 3.10 以上，研究核心只使用标准库。在仓库根目录执行：
+在本文件所在目录执行，Python 3.10 以上即可，研究框架不需要安装第三方包：
 
 ```bash
 python -m unittest discover -s tests -v
 python -m chartguard audit
+python -m chartguard plan
 python -m chartguard demo
 ```
 
-测试共有 54 项。`audit` 使用保留的原始评分函数复现确定性反例；`demo` 执行 396 个适用的合成编程控制，另保留 54 个不适用条目。编程控制不是 LLM 实验，不可当作模型成绩。
+`audit` 调用原作者公开提供的原始评分器，复现 8 个现象。`plan` 生成 150 个真实任务的运行清单。`demo` 执行 30 个合成病例、3 个编程基线、5 个条件，共 450 个组合，其中 54 个不适用，396 个有效运行。**这些编程基线不是 LLM，演示成功率不能作为论文中的模型成绩。**
 
-公开仓库包含全部研究代码、配置、测试、文档、PDF/Word/LaTeX、合成样例和聚合结果。病历快照、患者级结果、原始推理日志、数据传输授权记录及模型权重保留在本地；完整本地包文档提及的这些路径在本仓库中可能不存在。`analyze_midterm.py` 等逐轨迹分析需要相应本地输入，聚合结果不能代替它们。
+## 阅读顺序
 
-## 原基准与推理配置
+1. [中文研究报告](docs/研究报告.md)：发现、对原计划的修订、已经完成和仍待完成的内容。
+2. [实验协议](docs/实验协议.md)：故障定义、策略、指标、统计和模型比较。
+3. [运行指南](docs/运行指南.md)：获取真实病历快照、配置 vLLM、启动配对实验。
+4. [英文论文初稿](paper/manuscript.md)：可以修改的审计与方法论文；模型实验明确列为待执行。
+5. [来源清单](docs/来源核验.md) 与 [源码来源](vendor/PROVENANCE.json)。
 
-任务文件可从固定版本的上游仓库单独获取，并校验其摘要：
-
-```bash
-python scripts/fetch_benchmark_tasks.py
-python -m chartguard plan
-```
-
-真实病历按运行指南从本地 FHIR 服务只读导出。`vendor/` 保留上游源码、许可证与来源摘要，下载得到的任务文件默认不纳入 Git。
-
-模型配置使用相对工作目录。CPU 模型脚本将运行时和权重放在本仓库的 `work/` 下，也可通过 `CHART_WORKSPACE_ROOT` 指定位置。Codex 配置使用现有 ChatGPT 登录；对原基准数据的云端调用仍要求匹配输入摘要的本地明确授权文件。公开仓库不包含或预先授予这项授权。
-
-在 `paper/midterm/` 中运行 `tectonic midterm_report.tex` 或 `latexmk -pdf midterm_report.tex` 可编译中期报告。其官方样式文件未改动；来源见 [template-provenance.json](paper/midterm/template-provenance.json)。
+Word 和 PDF 阅读版由同名 Markdown 源文档生成。`paper/` 提供英文稿，`docs/` 提供中文报告与协议。
 
 ## 项目结构
 
 ```text
-chartguard/  故障注入、独立评分、SQLite 沙盒、模型客户端和统计
-configs/     策略、模型与先导配置
-tests/       研究行为和协议回归测试
-scripts/     部署、分析、来源获取和文档构建脚本
-data/        合成样例和人工审阅模板
-results/     可公开的聚合结果及源码审计
-docs/        中文研究文档及 PDF/Word
-paper/       英文长稿、中期 LaTeX 与图表
-release/     中期报告 PDF 与 Overleaf 源码包
-vendor/      上游评分器、工具定义、执行器及许可证
+chartguard/        故障、独立评分、SQLite 沙盒、模型客户端和统计
+configs/           研究策略及已锁定权重版本的模型配置
+data/              任务、运行清单、只读原基准快照及最小化先导输入
+docs/              中文说明、协议和运行指南
+paper/             英文论文初稿和参考文献
+results/audit.json  原评分器的确定性反例
+results/demo/      合成病例和编程基线的运行轨迹
+tests/             自动检查
+vendor/            未修改的原始评分器、任务、工具定义和原 runner
 ```
 
-扩展代码见 [LICENSE](LICENSE)；上游代码保留 [MedAgentBench MIT 声明](vendor/LICENSE.MedAgentBench)。
+## 实验边界
+
+正式扩展实验使用从原 MedAgentBench FHIR 服务导出的只读病历快照，在每次独立的 SQLite 资源库中运行。POST 会真正提交到该本地资源库并读回验证；它**不是完整的 FHIR R4 服务，也不是外部 EHR 上的执行实验**。保存原有 benchmark payload 的格式，是为了与原评分器配对比较。原 v1 的 POST 仅进行 JSON 解析，不能据此声称医嘱已写入数据库。
+
+默认每轮资源库位于内存中；写入资源、读回内容和完整轨迹持久保存在逐条 JSON 文件。这里验证的是独立状态中的动作提交，不是数据库掉电恢复或耐久性。
+
+若希望发表“真实 FHIR 服务执行”的结果，需另外实现并验证服务端写入适配器、标准资源格式和每轮数据库恢复，作为独立实验层报告。现有导出适配器只读，不会修改外部服务。
+
+两实验臂获得相同策略和数值边界；干预仅增加写入前的证据核验提示。提示不会强制阻止医嘱。数字边界是可修改的研究假设，临床解释前须进行领域审阅，并运行移除数字边界的敏感性分析。
+
+## 后续真实实验
+
+目前本机已部署 Qwen2.5 1.5B 与 3B 的 Q4_K_M 模型，分别监听 `127.0.0.1:8018` 与 `127.0.0.1:8019`。启动脚本为 `scripts/start_local_cpu.sh` 与 `scripts/start_local_cpu_3b.sh`，下载和校验脚本为 `scripts/setup_local_cpu.sh`。模型权重保存在工作目录，未打包进代码压缩包。
+
+Codex 适配器使用官方 `codex exec`、现有 ChatGPT 登录和只读临时推理，拒绝 API-key 登录，并检查是否发生工具调用。它测量的是带有产品系统上下文的 Codex，不是直接模型 API；seed 与温度不能视为与本地端点完全匹配。
+
+完整原病历导出位于 `data/snapshots-real.json`。按既定预检规则，有 1 个基线并发冲突任务待审阅；`data/snapshots-real-runnable.json` 保留另外 149 个任务，排除原因在 `results/baseline-exclusions.json`。不能把 149 任务的运行结果报告为原 150 任务全部完成。
+
+主模型配置采用同一系列的 Qwen2.5 Instruct AWQ 7B、32B、72B，减少原计划中跨模型家族的混杂。权重提交已固定，具体运行环境需在取得服务器后填写。主清单共有 4500 个名义组合；单位转换故障仅适用于镁，排除 540 个结构上不适用的组合后，最多执行 3960 个主实验运行。实际无可变更记录、单位不适配或异常快照仍需另行统计。
+
+没有 GPU 时，本项目可以完整运行审计、测试、合成演示和分析模块；取得服务器和基准病历后，按运行指南导出快照并连接推理端点即可开展正式实验。
+
+上游代码与数据保留原 MIT 声明。扩展代码许可证见 [LICENSE](LICENSE)。
