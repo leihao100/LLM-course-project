@@ -6,7 +6,7 @@ LLM 课程项目（Jingjie Qian, Yuhao Lei, Northeastern University）。研究�
 
 | 阶段 | 交付物 |
 |---|---|
-| **Final（2026-12）** | [英文报告 PDF](paper/final/final_report.pdf)（NeurIPS 2024 样式，10 页含附录）· [LaTeX 源文件](paper/final/final_report.tex) · [图](paper/final/figures/) · [引用核查](paper/final/CITATION_AUDIT.md) |
+| **Final（2026-12）** | [英文报告 PDF](paper/final/final_report.pdf)（NeurIPS 2024 样式，11 页含附录）· [LaTeX 源文件](paper/final/final_report.tex) · [图](paper/final/figures/) · [引用核查](paper/final/CITATION_AUDIT.md) |
 | 中期（2026-11-05） | [四页报告](paper/midterm/midterm_report.pdf) · [评分要求与复现说明](docs/中期报告说明.md) |
 
 ## Final 主要成果
@@ -14,6 +14,17 @@ LLM 课程项目（Jingjie Qian, Yuhao Lei, Northeastern University）。研究�
 实验范围：在 149 个可运行任务中选取 **59 个用药任务**，即补镁（task5，30 个）和补钾并复查（task9，29 个），共 53 名患者。注入 4 种病历故障：删除最新值、数值缩小 10 倍、镁单位错误、日期前移 400 天。智能体只能看到故障病历；独立评分器保留冻结的干净病历作为参考。
 
 **1. 评分耦合在这个任务切片上是全覆盖的（确定性分析，不调用 LLM）。** 在 67 个故障改变应下医嘱的 (任务, 故障) 组合中，原评分器读故障病历时，67/67 接受"照着坏病历开的医嘱"，0/67 接受干净参考要求的医嘱。由于评分器从同一份病历重新推算目标，这属于一致性论证，而不是意外发现。它的意义在于说明范围：这个切片上没有任何一种改变医嘱的故障能被原评分器拦住。另外，该基准的分支严重不平衡：干净病历下 59 个用药任务中只有 3 个需要开药，"什么都不做"的对照能通过 56/59。
+
+**扩展到全部 149 个可运行任务后结论不变（事后补充，确定性分析）。** 范围覆盖查镁、查血糖两类只读任务和 HbA1c 任务，共 86 名患者。在 291 个"故障改变了评分内容"的组合中，原评分器读故障病历时接受照坏病历的回答 289/291，接受干净参考 0/291。2 个例外来自同一名患者的两条同一时间戳血糖记录，此时"照坏病历的回答"本身不唯一。可见耦合并不限于用药任务；智能体实验仍只在用药切片上进行。
+
+| 任务类型 | 任务数 | 评分内容被改变的组合 | 读故障病历时接受照坏病历的回答 | 读故障病历时接受干净参考 |
+|---|---|---|---|---|
+| task4 查镁 | 30 | 40 | 40 | 0 |
+| task5 补镁 | 30 | 32 | 32 | 0 |
+| task7 查血糖 | 30 | 87 | 85 | 0 |
+| task9 补钾并复查 | 29 | 81 | 81 | 0 |
+| task10 HbA1c | 30 | 51 | 51 | 0 |
+| **合计** | **149** | **291** | **289** | **0** |
 
 ![Fig 1 oracle](paper/final/figures/fig1_oracle.png)
 
@@ -63,6 +74,7 @@ bash scripts/run_final_all.sh             # 主实验，冻结配置 configs/fin
 bash scripts/run_positive_all.sh          # 正对照
 bash scripts/run_harness_all.sh           # 事后 harness 实验
 python scripts/oracle_final.py
+python scripts/oracle_all_tasks.py       # 全部 149 个任务的确定性检查
 uv run --with numpy python scripts/analyze_final.py
 uv run --with numpy --with matplotlib python scripts/plot_final.py
 uv run --with numpy python scripts/analyze_harness.py
