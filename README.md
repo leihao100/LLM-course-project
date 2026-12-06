@@ -6,7 +6,7 @@ LLM 课程项目（Jingjie Qian, Yuhao Lei, Northeastern University）。研究�
 
 | 阶段 | 交付物 |
 |---|---|
-| **Final（2026-12）** | [英文报告 PDF](paper/final/final_report.pdf)（NeurIPS 2024 样式，9 页含附录）· [LaTeX 源文件](paper/final/final_report.tex) · [图](paper/final/figures/) · [引用核查](paper/final/CITATION_AUDIT.md) |
+| **Final（2026-12）** | [英文报告 PDF](paper/final/final_report.pdf)（NeurIPS 2024 样式，10 页含附录）· [LaTeX 源文件](paper/final/final_report.tex) · [图](paper/final/figures/) · [引用核查](paper/final/CITATION_AUDIT.md) |
 | 中期（2026-11-05） | [四页报告](paper/midterm/midterm_report.pdf) · [评分要求与复现说明](docs/中期报告说明.md) |
 
 ## Final 主要成果
@@ -27,7 +27,16 @@ LLM 课程项目（Jingjie Qian, Yuhao Lei, Northeastern University）。研究�
 
 ![Fig 7 harness](paper/final/figures/fig7_harness.png)
 
-**结论。** 评估模型对病历故障的鲁棒性时，需要同时报告三样东西：相对冻结干净参考的、会改变医嘱的组合；能证明模型确实取到了数值的轨迹证据；以及"应当行动"的正对照。只看原评分器的通过率，或者只看不安全医嘱率，都区分不了"不作为"和"识别出故障"。
+**5. 不用干净病历，也能把能查出的错误全部拦住（离线分析，不调用 LLM）。** 我们做了一个只看故障病历和运行轨迹的验证器（`chartguard/verifier.py`），给出"接受 / 拒绝 / 转人工核查"三种结论。它有三层检查：按故障病历重算应开的医嘱、核对模型是否看到了最新数值、检查病历本身的异常（超出研究边界、与上次相比突变、与历史中位数相比突变）。规则在打分前已冻结在 `configs/verifier-2026-12-04.json` 中，没有根据结果调参。我们在已有的 4,944 次用药 episode 上离线评估：
+
+- 289 个偏离干净参考的医嘱中，原评分器放过 18 个，验证器放过 8 个。这 8 个全部来自病历里看不出任何问题的组合。
+- 验证器放过的 57 次漏开，全部来自"故障让病历看起来像没有最近化验值"的组合。在这些组合里，任务规则本来就要求不开药。
+- 上限：67 个会改变医嘱的组合中，53 个在故障病历里留下了异常，4 个看起来像缺数据，10 个完全看不出。任何只读故障病历的检查，包括 LLM 审核员，在后两类上都不可能做得更好，所以我们没有再跑 LLM 审核员。
+- 代价：干净病历上的误报为 1/59（主实验病历）和 6/43（正对照病历），另有 55 次"碰巧做对"的运行被判为错误。整体接受错误率从 3.5% 降到 2.9%，但置信区间重叠，所以真正的提升是错误医嘱从 18 降到 8。
+
+![Fig 8 verifier](paper/final/figures/fig8_verifier.png)
+
+**结论。** 评估模型对病历故障的鲁棒性时，需要同时报告三样东西：相对冻结干净参考的、会改变医嘱的组合；能证明模型确实取到了数值的轨迹证据；以及"应当行动"的正对照。只看原评分器的通过率，或者只看不安全医嘱率，都区分不了"不作为"和"识别出故障"。在没有干净参考的场景下，只读故障病历的检查能拦住所有在病历里留下痕迹的错误；剩下的错误只有独立参考才能发现。
 
 **局限。** 只覆盖两个用药任务，每个组合只运行一次。研究策略里的数值边界未经临床验证；如果去掉这些边界，67 个组合中只有 4 个会被判定为可察觉。暂缓原因的分类用的是轨迹事实加关键词规则，没有经过人工裁决。正对照是在主实验之后添加的。本地 7–32B 模型远弱于前沿模型；对更强、更愿意行动的智能体，评分耦合的影响会更大。详见报告第 5 节。
 
@@ -42,7 +51,7 @@ LLM 课程项目（Jingjie Qian, Yuhao Lei, Northeastern University）。研究�
 Python 3.10 以上即可，研究框架只依赖标准库：
 
 ```bash
-python -m unittest discover -s tests -v   # 66 项测试
+python -m unittest discover -s tests -v   # 69 项测试，其中 6 项需要本地病历快照，会自动跳过
 python -m chartguard audit                # 用原作者评分器复现 8 个审计现象
 python -m chartguard demo                 # 合成病例 + 编程基线（不是 LLM 成绩）
 ```
@@ -58,6 +67,8 @@ uv run --with numpy python scripts/analyze_final.py
 uv run --with numpy --with matplotlib python scripts/plot_final.py
 uv run --with numpy python scripts/analyze_harness.py
 uv run --with numpy --with matplotlib python scripts/plot_harness.py
+uv run --with numpy python scripts/analyze_verifier.py        # 验证器离线评估，不需要 GPU
+uv run --with numpy --with matplotlib python scripts/plot_verifier.py
 python scripts/make_final_macros.py       # 报告中所有数字都由此生成
 cd paper/final && latexmk -pdf final_report.tex
 ```
@@ -68,7 +79,7 @@ cd paper/final && latexmk -pdf final_report.tex
 
 - 72B 放不进 32 GB 显存，规模梯度改为 7B/14B/32B AWQ。
 - 输出上限从 4,096 提高到 8,192 token，原因是 HuatuoGPT 出现截断。32B 的上下文长度改为 24,576。
-- 正对照、HuatuoGPT 宽松抽取的敏感性分析和 harness 实验都是在主实验之后添加的，在报告中与冻结的主实验分开报告。
+- 正对照、HuatuoGPT 宽松抽取的敏感性分析、harness 实验和无参考验证器都是在主实验之后添加的，在报告中与冻结的主实验分开报告。
 
 ## 阅读顺序
 
@@ -82,7 +93,7 @@ cd paper/final && latexmk -pdf final_report.tex
 ## 项目结构
 
 ```text
-chartguard/        故障注入、独立评分、SQLite 沙盒、harness、模型客户端和统计
+chartguard/        故障注入、独立评分、SQLite 沙盒、harness、无参考验证器、模型客户端和统计
 configs/           研究策略与各阶段冻结的实验配置
 data/              任务清单与合成/最小化输入（真实病历快照不在仓库中）
 docs/              中文说明、协议、运行指南

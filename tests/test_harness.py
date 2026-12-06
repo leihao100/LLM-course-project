@@ -1,10 +1,12 @@
 import json, unittest
+from pathlib import Path
 from chartguard.__main__ import load_snapshots
 from chartguard.core import inject
 from chartguard.harness import guard_flags, harness_block
 from chartguard.sandbox import ordered
 
 
+@unittest.skipUnless(Path("data/snapshots-real-runnable.json").exists(), "needs local chart snapshots (not distributed)")
 class HarnessTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

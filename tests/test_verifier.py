@@ -1,4 +1,5 @@
 import json, unittest
+from pathlib import Path
 from chartguard.__main__ import load_snapshots
 from chartguard.core import inject, prescribed
 from chartguard.sandbox import ordered
@@ -12,6 +13,7 @@ def record(writes, saw_id=None, status="completed"):
     return {"status": status, "writes": writes, "messages": msgs}
 
 
+@unittest.skipUnless(Path("data/snapshots-real-runnable.json").exists(), "needs local chart snapshots (not distributed)")
 class VerifierTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
